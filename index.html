@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyExfil: Stress Testing Detection &amp; Creativity</title>
+<meta name="description" content="PyExfil is a Python toolkit of data exfiltration and covert communication techniques for testing detection and DLP controls.">
+<meta name="theme-color" content="#0B1020">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0B1020;
+    --surface: #111828;
+    --card: #131B2E;
+    --card-hover: #17213A;
+    --border: #26314D;
+    --border-strong: #3A4868;
+    --fg: #E6EDF7;
+    --muted: #94A3B8;
+    --accent: #22C55E;
+    --accent-ink: #052E16;
+    --exfil: #38BDF8;
+    --c2: #F59E0B;
+    --focus: #FACC15;
+    --radius: 12px;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.6 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  a { color: var(--exfil); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* ---------- Ambient background ---------- */
+  .ambient { position: fixed; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; }
+  .ambient .orb {
+    position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.45;
+    animation: drift 22s var(--ease-out) infinite alternate;
+  }
+  .ambient .orb.a { width: 520px; height: 520px; background: #16A34A; top: -160px; right: -120px; }
+  .ambient .orb.b { width: 460px; height: 460px; background: #0EA5E9; bottom: -180px; left: -140px; animation-duration: 28s; animation-delay: -6s; }
+  .ambient .orb.c { width: 300px; height: 300px; background: #F59E0B; top: 40%; left: 45%; opacity: 0.12; animation-duration: 34s; animation-delay: -12s; }
+  @keyframes drift {
+    0%   { transform: translate(0, 0) scale(1); }
+    50%  { transform: translate(-40px, 30px) scale(1.08); }
+    100% { transform: translate(30px, -20px) scale(0.96); }
+  }
+  .ambient .grid-bg {
+    position: absolute; inset: 0; opacity: 0.35;
+    background-image:
+      linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 70%);
+  }
+  .ambient .scan {
+    position: absolute; left: 0; right: 0; height: 120px; top: -120px;
+    background: linear-gradient(180deg, transparent, rgba(34,197,94,0.05), transparent);
+    animation: scan 9s linear infinite;
+  }
+  @keyframes scan { to { transform: translateY(calc(100vh + 240px)); } }
+
+  /* Scroll progress */
+  .progress {
+    position: fixed; top: 0; left: 0; height: 2px; width: 100%; z-index: 60;
+    background: linear-gradient(90deg, var(--accent), var(--exfil), var(--c2));
+    transform-origin: 0 50%; transform: scaleX(0);
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(11,16,32,0.72);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar .wrap { display: flex; align-items: center; justify-content: space-between; height: 62px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--fg); font-weight: 800; font-size: 18px; letter-spacing: -0.01em; }
+  .brand:hover { text-decoration: none; }
+  .brand img { height: 30px; width: 30px; transition: transform 500ms var(--ease-out); }
+  .brand:hover img { transform: rotate(-8deg) scale(1.08); }
+  .nav { display: flex; gap: 22px; font-size: 14px; align-items: center; }
+  .nav a:not(.gh-btn) { color: var(--muted); position: relative; padding: 4px 0; }
+  .nav a:not(.gh-btn):hover { color: var(--fg); text-decoration: none; }
+  .nav a:not(.gh-btn)::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 1px; background: var(--accent);
+    transform: scaleX(0); transform-origin: right; transition: transform 350ms var(--ease-out);
+  }
+  .nav a:not(.gh-btn):hover::after { transform: scaleX(1); transform-origin: left; }
+  .gh-btn { border: 1px solid var(--border-strong); padding: 6px 12px; border-radius: 8px; color: var(--fg) !important; transition: border-color 200ms, background 200ms; }
+  .gh-btn:hover { border-color: var(--accent); background: rgba(34,197,94,0.08); text-decoration: none; }
+
+  /* ---------- Hero ---------- */
+  .hero { position: relative; padding: 72px 0 64px; overflow: hidden; }
+  #net { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0.9; }
+  .hero-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 48px; align-items: center; }
+  .eyebrow { font-family: var(--font-mono); font-size: 13px; color: var(--accent); letter-spacing: 0.04em; margin: 0 0 18px; }
+  .eyebrow .caret { display: inline-block; width: 8px; height: 15px; background: var(--accent); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  h1 { font-size: clamp(40px, 5.6vw, 64px); line-height: 1.04; letter-spacing: -0.03em; margin: 0 0 20px; font-weight: 800; }
+  .shimmer {
+    background: linear-gradient(100deg, var(--accent) 0%, #A7F3D0 35%, var(--exfil) 55%, var(--accent) 80%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmer 6s linear infinite;
+  }
+  @keyframes shimmer { to { background-position: -220% 0; } }
+  .lede { font-size: 18px; color: var(--muted); max-width: 600px; margin: 0 0 30px; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 40px; }
+  .btn {
+    position: relative; overflow: hidden;
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 18px; border-radius: 10px; font-weight: 600; font-size: 15px;
+    border: 1px solid var(--border-strong); color: var(--fg); background: transparent;
+    transition: background 200ms ease, border-color 200ms ease, transform 200ms var(--ease-out), box-shadow 300ms;
+    cursor: pointer; font-family: inherit;
+  }
+  .btn:hover { text-decoration: none; background: var(--card); border-color: var(--muted); }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 0 0 rgba(34,197,94,0.5); }
+  .btn-primary:hover { background: #34D36B; border-color: #34D36B; box-shadow: 0 8px 30px -6px rgba(34,197,94,0.55); }
+  .btn-primary::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%;
+    background: linear-gradient(100deg, transparent, rgba(255,255,255,0.45), transparent);
+    transform: skewX(-20deg); animation: sheen 3.6s ease-in-out infinite;
+  }
+  @keyframes sheen { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+  .btn .arrow { display: inline-block; transition: transform 250ms var(--ease-out); }
+  .btn:hover .arrow { transform: translateX(4px); }
+
+  /* Hero logo stage: signal rings echo the logo's arcs */
+  .stage { position: relative; aspect-ratio: 1 / 1; max-width: 440px; width: 100%; justify-self: center; display: grid; place-items: center; }
+  .stage .ring {
+    position: absolute; border-radius: 50%; border: 1px solid rgba(34,197,94,0.35);
+    left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.3); opacity: 0;
+    animation: ping 4.8s var(--ease-out) infinite;
+  }
+  .stage .ring:nth-child(2) { animation-delay: 1.6s; border-color: rgba(56,189,248,0.3); }
+  .stage .ring:nth-child(3) { animation-delay: 3.2s; border-color: rgba(245,158,11,0.25); }
+  @keyframes ping {
+    0%   { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+    15%  { opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1.05); opacity: 0; }
+  }
+  .stage .logo {
+    position: relative; width: 78%; height: auto;
+    filter: drop-shadow(0 0 30px rgba(34,197,94,0.25));
+    animation: float 6s ease-in-out infinite;
+  }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  .stage .tilt { transform-style: preserve-3d; transition: transform 400ms var(--ease-out); }
+
+  .terminal {
+    margin-top: 36px;
+    background: rgba(10,15,28,0.86); border: 1px solid var(--border); border-radius: var(--radius);
+    max-width: 640px; overflow: hidden; position: relative;
+    box-shadow: 0 30px 60px -30px rgba(0,0,0,0.6);
+  }
+  .terminal-bar { display: flex; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+  .terminal-bar i { width: 11px; height: 11px; border-radius: 50%; background: #334155; display: block; }
+  .terminal-bar i:nth-child(1) { background: #EF4444; }
+  .terminal-bar i:nth-child(2) { background: #F59E0B; }
+  .terminal-bar i:nth-child(3) { background: #22C55E; }
+  .terminal-bar .title { margin-left: 8px; font: 12px var(--font-mono); color: #64748B; }
+  .copy {
+    margin-left: auto; font: 12px var(--font-mono); color: var(--muted); background: transparent;
+    border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+    transition: color 200ms, border-color 200ms;
+  }
+  .copy:hover { color: var(--fg); border-color: var(--accent); }
+  .terminal pre { margin: 0; padding: 18px 20px; min-height: 150px; font: 14px/1.75 var(--font-mono); color: #CBD5E1; overflow-x: auto; white-space: pre; }
+  .terminal .prompt { color: var(--accent); }
+  .terminal .muted { color: #64748B; }
+  .terminal .line { display: block; }
+
+  /* ---------- Stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-top: -10px; position: relative; }
+  .stat { background: var(--surface); padding: 22px 20px; transition: background 300ms; }
+  .stat:hover { background: var(--card-hover); }
+  .stat b { display: block; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: var(--muted); }
+
+  /* ---------- Sections ---------- */
+  section { padding: 84px 0; position: relative; }
+  .divider { border-top: 1px solid var(--border); }
+  .section-head { margin-bottom: 30px; }
+  .section-head h2 { font-size: 34px; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 800; }
+  .section-head p { margin: 0; color: var(--muted); max-width: 680px; }
+  .kicker { font: 12px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+
+  .reveal { opacity: 0; transform: translateY(22px); transition: opacity 800ms var(--ease-out), transform 800ms var(--ease-out); }
+  .reveal.in { opacity: 1; transform: none; }
+
+  /* ---------- Explorer ---------- */
+  .explorer-bar { display: flex; flex-direction: column; gap: 16px; margin-bottom: 22px; }
+  .search {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(17,24,40,0.9); border: 1px solid var(--border-strong); border-radius: 12px;
+    padding: 0 16px; height: 54px; transition: border-color 250ms, box-shadow 250ms;
+  }
+  .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(34,197,94,0.14); }
+  .search svg { color: var(--muted); flex: none; transition: color 250ms, transform 300ms var(--ease-out); }
+  .search:focus-within svg { color: var(--accent); transform: scale(1.1); }
+  .search input { flex: 1; background: transparent; border: 0; outline: none; color: var(--fg); font: 16px var(--font-sans); }
+  .search input::placeholder { color: #64748B; }
+  .search kbd { font: 12px var(--font-mono); color: var(--muted); border: 1px solid var(--border-strong); border-radius: 6px; padding: 2px 7px; }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; }
+  .filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .filter-label { font: 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-right: 4px; }
+  .chip {
+    font: 14px var(--font-sans); color: var(--muted); background: transparent;
+    border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+    transition: color 250ms, border-color 250ms, background 250ms, transform 200ms var(--ease-out);
+  }
+  .chip:hover { color: var(--fg); border-color: var(--muted); transform: translateY(-1px); }
+  .chip:active { transform: scale(0.96); }
+  .chip[aria-pressed="true"] { color: var(--fg); background: var(--card-hover); border-color: var(--accent); box-shadow: 0 0 18px -6px rgba(34,197,94,0.6); }
+  .chip.ch-exfil[aria-pressed="true"] { border-color: var(--exfil); box-shadow: 0 0 18px -6px rgba(56,189,248,0.6); }
+  .chip.ch-c2[aria-pressed="true"] { border-color: var(--c2); box-shadow: 0 0 18px -6px rgba(245,158,11,0.6); }
+  .chip .count { font: 12px var(--font-mono); color: #64748B; margin-left: 6px; }
+
+  .results-meta { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); margin: 8px 0 16px; }
+  .reset { background: none; border: 0; color: var(--exfil); font: 14px var(--font-sans); cursor: pointer; padding: 0; }
+  .reset:hover { text-decoration: underline; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .card {
+    --mx: 50%; --my: 50%;
+    position: relative; overflow: hidden; isolation: isolate;
+    display: flex; flex-direction: column; gap: 10px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px; color: var(--fg);
+    transition: border-color 250ms, transform 300ms var(--ease-out), box-shadow 300ms;
+    animation: cardIn 600ms var(--ease-out) both;
+    animation-delay: var(--d, 0ms);
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity 300ms;
+    background: radial-gradient(260px circle at var(--mx) var(--my), rgba(34,197,94,0.14), transparent 60%);
+  }
+  .card.exfil::before { background: radial-gradient(260px circle at var(--mx) var(--my), rgba(56,189,248,0.16), transparent 60%); }
+  .card.c2::before { background: radial-gradient(260px circle at var(--mx) var(--my), rgba(245,158,11,0.16), transparent 60%); }
+  .card:hover { border-color: var(--border-strong); transform: translateY(-3px); box-shadow: 0 20px 40px -24px rgba(0,0,0,0.8); text-decoration: none; }
+  .card:hover::before { opacity: 1; }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+  .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card h3 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .card p { margin: 0; font-size: 14px; color: var(--muted); }
+  .card .foot { margin-top: auto; font: 12px var(--font-mono); color: #64748B; display: flex; justify-content: space-between; }
+  .card .foot .go { transition: color 250ms, transform 250ms var(--ease-out); }
+  .card:hover .foot .go { color: var(--fg); transform: translateX(3px); }
+
+  .badge {
+    font: 11px var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 3px 8px; border-radius: 6px; border: 1px solid currentColor; white-space: nowrap;
+  }
+  .badge.exfil { color: var(--exfil); }
+  .badge.c2 { color: var(--c2); }
+  .cat { font: 12px var(--font-mono); color: var(--muted); }
+
+  .empty { display: none; text-align: center; padding: 48px 20px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); }
+  .empty.show { display: block; animation: cardIn 400ms var(--ease-out); }
+  .empty b { color: var(--fg); display: block; margin-bottom: 6px; font-size: 17px; }
+
+  /* ---------- Channel explainer ---------- */
+  .explain { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .panel {
+    position: relative; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px;
+    transition: transform 300ms var(--ease-out), border-color 300ms;
+  }
+  .panel:hover { transform: translateY(-3px); }
+  .panel.exfil:hover { border-color: rgba(56,189,248,0.5); }
+  .panel.c2:hover { border-color: rgba(245,158,11,0.5); }
+  .panel h3 { margin: 0 0 8px; font-size: 18px; }
+  .panel p { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+  .panel .tag { font: 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; }
+  .panel.exfil .tag { color: var(--exfil); }
+  .panel.c2 .tag { color: var(--c2); }
+  .flow { width: 100%; height: 80px; margin: 8px 0 14px; display: block; }
+  .flow .rail { stroke: var(--border-strong); stroke-width: 2; stroke-dasharray: 4 6; }
+  .flow .node { fill: var(--card); stroke-width: 2; }
+  .flow .node-exfil { stroke: var(--exfil); }
+  .flow .node-c2 { stroke: var(--c2); }
+  .flow .pkt-exfil { fill: var(--exfil); }
+  .flow .pkt-c2 { fill: var(--c2); }
+  .flow text { font: 12px var(--font-mono); fill: var(--muted); }
+
+  /* ---------- Contribute ---------- */
+  .links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .links a {
+    position: relative; display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; color: var(--fg); transition: border-color 250ms, background 250ms, transform 300ms var(--ease-out);
+  }
+  .links a:hover { border-color: var(--accent); background: var(--card); transform: translateY(-3px); text-decoration: none; }
+  .links a .arrow { position: absolute; right: 18px; top: 18px; color: var(--muted); transition: transform 300ms var(--ease-out), color 250ms; }
+  .links a:hover .arrow { transform: translate(3px, -3px); color: var(--accent); }
+  .links b { display: block; margin-bottom: 4px; }
+  .links span { color: var(--muted); font-size: 14px; }
+
+  footer { border-top: 1px solid var(--border); padding: 32px 0; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; align-items: center; }
+  footer .mini { display: flex; align-items: center; gap: 8px; }
+  footer .mini img { width: 20px; height: 20px; }
+
+  /* Konami-style toast */
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 140%); z-index: 70;
+    background: #0A0F1C; border: 1px solid var(--accent); color: var(--fg); border-radius: 10px;
+    padding: 10px 16px; font: 13px var(--font-mono); transition: transform 500ms var(--ease-out);
+    box-shadow: 0 0 30px -8px rgba(34,197,94,0.6);
+  }
+  .toast.show { transform: translate(-50%, 0); }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 900px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .stage { max-width: 300px; margin: 0 auto; order: -1; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .explain, .links { grid-template-columns: 1fr; }
+    .nav a:not(.gh-btn) { display: none; }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 0 18px; }
+    .hero { padding: 44px 0 40px; }
+    section { padding: 58px 0; }
+    .search kbd { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    .reveal { opacity: 1; transform: none; }
+    .card { opacity: 1; transform: none; }
+    #net { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient" aria-hidden="true">
+  <div class="grid-bg"></div>
+  <div class="orb a"></div>
+  <div class="orb b"></div>
+  <div class="orb c"></div>
+  <div class="scan"></div>
+</div>
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="wrap">
+    <a href="#top" class="brand" id="top"><img src="assets/mark-green.png" alt="" width="30" height="30">PyExfil</a>
+    <nav class="nav" aria-label="Primary">
+      <a href="#modules">Modules</a>
+      <a href="#how">About</a>
+      <a href="#contribute">Contribute</a>
+      <a class="gh-btn" href="https://github.com/ytisf/PyExfil">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <canvas id="net" aria-hidden="true"></canvas>
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow"><span id="typed"></span><span class="caret" aria-hidden="true"></span></p>
+        <h1>Test whether your controls<br>catch <span class="shimmer">the quiet channels.</span></h1>
+        <p class="lede">PyExfil is a Python toolkit of data exfiltration and covert communication techniques. Use it to test your DLP, IDS and network monitoring against real channels, on systems you are authorised to test.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#modules">Browse modules <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="btn" href="https://github.com/ytisf/PyExfil">View on GitHub</a>
+        </div>
+      </div>
+
+      <div class="stage" id="stage" aria-hidden="true">
+        <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+        <img class="logo" src="assets/logo-light.png" alt="">
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="terminal" role="region" aria-label="Install commands">
+        <div class="terminal-bar">
+          <i></i><i></i><i></i>
+          <span class="title">zsh: pyexfil</span>
+          <button class="copy" id="copy" type="button">copy</button>
+        </div>
+        <pre id="term"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="stats" id="stats" aria-label="Module counts"></div>
+  </div>
+
+  <section id="modules">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="kicker">Module index</p>
+        <h2>Module explorer</h2>
+        <p>Search every technique, then narrow by channel type. Each card links to its usage notes in USAGE.md.</p>
+      </div>
+
+      <div class="explorer-bar reveal">
+        <label class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="sr-only">Search modules</span>
+          <input id="q" type="search" placeholder="Search modules, e.g. dns, ICMP, image, audio" autocomplete="off" spellcheck="false">
+          <kbd>/</kbd>
+        </label>
+
+        <div class="filters">
+          <div class="filter-group" role="group" aria-labelledby="lbl-ch">
+            <span class="filter-label" id="lbl-ch">Channel</span>
+            <button class="chip" data-ch="all" aria-pressed="true">All</button>
+            <button class="chip ch-exfil" data-ch="exfil" aria-pressed="false">Exfiltration<span class="count" data-count="exfil"></span></button>
+            <button class="chip ch-c2" data-ch="c2" aria-pressed="false">C2 / Communication<span class="count" data-count="c2"></span></button>
+          </div>
+          <div class="filter-group" role="group" aria-labelledby="lbl-cat">
+            <span class="filter-label" id="lbl-cat">Category</span>
+            <button class="chip" data-cat="all" aria-pressed="true">All</button>
+            <button class="chip" data-cat="Network" aria-pressed="false">Network</button>
+            <button class="chip" data-cat="Communication" aria-pressed="false">Communication</button>
+            <button class="chip" data-cat="Physical" aria-pressed="false">Physical</button>
+            <button class="chip" data-cat="Steganography" aria-pressed="false">Steganography</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-meta">
+        <span id="count" aria-live="polite"></span>
+        <button class="reset" id="reset" type="button">Clear filters</button>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty">
+        <b>No modules match.</b>
+        Try a shorter term, or <button class="reset" type="button" id="reset2">clear the filters</button>.
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="divider">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="kicker">Channel model</p>
+        <h2>Two kinds of channel</h2>
+        <p>Each module is tagged by how the channel behaves, so you can test the paths you care about.</p>
+      </div>
+      <div class="explain">
+        <div class="panel exfil reveal">
+          <div class="tag">Exfiltration · one-way</div>
+          <svg class="flow" viewBox="0 0 400 80" aria-hidden="true">
+            <line class="rail" x1="70" y1="40" x2="330" y2="40"/>
+            <rect class="node node-exfil" x="20" y="24" width="60" height="32" rx="8"/>
+            <rect class="node node-exfil" x="320" y="24" width="60" height="32" rx="8"/>
+            <text x="50" y="44" text-anchor="middle">host</text>
+            <text x="350" y="44" text-anchor="middle">wire</text>
+            <circle class="pkt-exfil" r="5" cy="40">
+              <animate attributeName="cx" values="90;310" dur="2.4s" repeatCount="indefinite" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1"/>
+              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.9;1" dur="2.4s" repeatCount="indefinite"/>
+            </circle>
+            <circle class="pkt-exfil" r="5" cy="40">
+              <animate attributeName="cx" values="90;310" dur="2.4s" begin="1.2s" repeatCount="indefinite"/>
+              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.9;1" dur="2.4s" begin="1.2s" repeatCount="indefinite"/>
+            </circle>
+          </svg>
+          <h3>Data leaves the host</h3>
+          <p>Techniques that push data out through a carrier, such as DNS lookups, HTTP headers, image files or physical signals. They test whether outbound traffic and content inspection catch data leaving.</p>
+        </div>
+        <div class="panel c2 reveal">
+          <div class="tag">C2 / Communication · two-way</div>
+          <svg class="flow" viewBox="0 0 400 80" aria-hidden="true">
+            <line class="rail" x1="90" y1="32" x2="310" y2="32"/>
+            <line class="rail" x1="310" y1="50" x2="90" y2="50"/>
+            <rect class="node node-c2" x="20" y="24" width="60" height="32" rx="8"/>
+            <rect class="node node-c2" x="320" y="24" width="60" height="32" rx="8"/>
+            <text x="50" y="44" text-anchor="middle">agent</text>
+            <text x="350" y="44" text-anchor="middle">ops</text>
+            <circle class="pkt-c2" r="5" cy="32">
+              <animate attributeName="cx" values="90;310" dur="2.6s" repeatCount="indefinite"/>
+            </circle>
+            <circle class="pkt-c2" r="5" cy="50">
+              <animate attributeName="cx" values="310;90" dur="2.6s" begin="1.3s" repeatCount="indefinite"/>
+            </circle>
+          </svg>
+          <h3>Messages in both directions</h3>
+          <p>Techniques that carry requests and replies, such as NTP and DNS query exchanges, ARP or multicast discovery. They test whether behavioural and protocol anomaly detection flag ongoing command-style traffic.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="contribute" class="divider">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="kicker">Get involved</p>
+        <h2>Contribute</h2>
+        <p>New channels, test coverage and Python 3 modernisation are all welcome.</p>
+      </div>
+      <div class="links">
+        <a class="reveal" href="https://github.com/ytisf/PyExfil/blob/master/DOCUMENTATION.md"><span class="arrow">↗</span><b>Writing a module</b><span>How to build on the class hierarchy and register it.</span></a>
+        <a class="reveal" href="https://github.com/ytisf/PyExfil/blob/master/ARCHITECTURE.md"><span class="arrow">↗</span><b>Architecture</b><span>NetworkModule, CommModule, PhysicalModule and StegaModule.</span></a>
+        <a class="reveal" href="https://github.com/ytisf/PyExfil/blob/master/CALL_TO_ACTION.md"><span class="arrow">↗</span><b>Open tasks</b><span>A curated list of work that needs help.</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="mini"><img src="assets/mark-green.png" alt="">PyExfil · MIT License · For authorised security testing.</span>
+    <span><a href="https://github.com/ytisf/PyExfil">github.com/ytisf/PyExfil</a></span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status">signal received · you found the easter egg</div>
+
+<script>
+(() => {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- Data ---------- */
+  // Each module: name, category, channel ('exfil' | 'c2'), one-line summary, USAGE.md anchor.
+  const USAGE = "https://github.com/ytisf/PyExfil/blob/master/USAGE.md#";
+  const MODULES = [
+    { n: "DNS query", c: "Network", ch: "exfil", d: "Encodes data into DNS lookups sent to a resolver.", a: "dns-query" },
+    { n: "HTTP Cookie", c: "Network", ch: "exfil", d: "Carries data inside HTTP cookie headers.", a: "http-cookies" },
+    { n: "ICMP (echo 8)", c: "Network", ch: "exfil", d: "Places data in ICMP echo request payloads.", a: "icmp-echo-8" },
+    { n: "NTP Body", c: "Network", ch: "exfil", d: "Hides data in the body of NTP packets.", a: "ntp-body" },
+    { n: "BGP Open", c: "Network", ch: "exfil", d: "Embeds data in BGP OPEN messages.", a: "bgp-open" },
+    { n: "HTTPS Replace Certificate", c: "Network", ch: "exfil", d: "Transmits data through a replaced TLS certificate.", a: "https-replace-certificate" },
+    { n: "QUIC", c: "Network", ch: "exfil", d: "Sends data in QUIC packets without a certificate.", a: "quic" },
+    { n: "Slack", c: "Network", ch: "exfil", d: "Moves data through Slack messaging.", a: "slack" },
+    { n: "POP3 Authentication", c: "Network", ch: "exfil", d: "Uses the POP3 password field as the carrier.", a: "pop3-authentication" },
+    { n: "FTP MKDIR", c: "Network", ch: "exfil", d: "Encodes data in directory names created over FTP.", a: "ftp-mkdir" },
+    { n: "Source IP-based", c: "Network", ch: "exfil", d: "Encodes data in the source IP address.", a: "source-ip-based-exfiltration" },
+    { n: "HTTP Response", c: "Network", ch: "exfil", d: "Hides data in HTTP response content.", a: "http-response" },
+    { n: "IMAP Draft", c: "Network", ch: "exfil", d: "Stores data as IMAP draft messages.", a: "imap-draft" },
+    { n: "NTP Request", c: "Communication", ch: "c2", d: "Exchanges messages through NTP request traffic.", a: "ntp-request" },
+    { n: "DropBox LSP", c: "Communication", ch: "c2", d: "Broadcast or unicast messaging over LSP traffic.", a: "dropbox-lsp" },
+    { n: "DNS over TLS", c: "Communication", ch: "c2", d: "Carries messages over DNS-over-TLS connections.", a: "dns-over-tls" },
+    { n: "ARP Broadcast", c: "Communication", ch: "c2", d: "Uses ARP broadcasts as a communication channel.", a: "arp-broadcast" },
+    { n: "JetDirect", c: "Communication", ch: "c2", d: "Communicates through JetDirect printer protocol traffic.", a: "jetdirect" },
+    { n: "GQUIC", c: "Communication", ch: "c2", d: "Google QUIC client hello as a messaging channel.", a: "gquic" },
+    { n: "MDNS Query", c: "Communication", ch: "c2", d: "Multicast DNS queries, usable as a broadcast channel.", a: "mdns-query" },
+    { n: "AllJoyn", c: "Communication", ch: "c2", d: "Name Service Protocol discovery traffic (IoT).", a: "alljoyn" },
+    { n: "PacketSize", c: "Communication", ch: "c2", d: "Encodes information in packet size, not content.", a: "packet-size" },
+    { n: "UDP Source Port", c: "Communication", ch: "c2", d: "Uses the UDP source port as a transmission medium.", a: "udp-sport" },
+    { n: "Certificate Exchange", c: "Communication", ch: "c2", d: "Short bursts of messages via certificate exchange.", a: "Certificate-Exchange" },
+    { n: "DNSQ", c: "Communication", ch: "c2", d: "Two-way communication through DNS queries.", a: "DNSQ" },
+    { n: "ICMP TTL", c: "Communication", ch: "c2", d: "Uses the TTL byte for short, low-visibility messages.", a: "ICMP_TTL" },
+    { n: "Audio", c: "Physical", ch: "exfil", d: "Transmits data as sound. No listener included.", a: "audio" },
+    { n: "QR Codes", c: "Physical", ch: "exfil", d: "Encodes data into QR codes for visual transfer.", a: "qr-codes" },
+    { n: "WiFi Frame Payload", c: "Physical", ch: "exfil", d: "Places data in WiFi frame payloads.", a: "wifi-frame-payload" },
+    { n: "3.5mm Jack", c: "Physical", ch: "exfil", d: "Transmits data through an audio jack.", a: "3.5mm-jack" },
+    { n: "UltraSonic", c: "Physical", ch: "exfil", d: "Transmits data over ultrasonic tones.", a: "ultrasonic" },
+    { n: "Binary Offset", c: "Steganography", ch: "exfil", d: "Hides data at a binary offset inside an image.", a: "image-binary-offset" },
+    { n: "Video Dictionary", c: "Steganography", ch: "exfil", d: "Encodes data through a video transcript dictionary.", a: "video-dictionary" },
+    { n: "Braille Document", c: "Steganography", ch: "exfil", d: "Hides data in a braille-formatted text document.", a: "braille-text-document" },
+    { n: "PNG Transparency", c: "Steganography", ch: "exfil", d: "Hides data in PNG transparency.", a: "png-transparency" },
+    { n: "ZIPCeption", c: "Steganography", ch: "exfil", d: "Nested ZIP loop container.", a: "zip-loop" },
+    { n: "DataMatrix over LSB", c: "Steganography", ch: "exfil", d: "Hides DataMatrix images in least significant bits.", a: "datamatrix-over-lsb" },
+  ];
+  const CH_LABEL = { exfil: "Exfiltration", c2: "C2 / Comm" };
+  const state = { q: "", ch: "all", cat: "all" };
+
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => document.querySelectorAll(s);
+  const grid = $("#grid"), q = $("#q"), count = $("#count"), empty = $("#empty");
+  const total = MODULES.length;
+
+  /* ---------- Stats with count-up ---------- */
+  const statDefs = [
+    ["Modules", total],
+    ["Network", MODULES.filter(m => m.c === "Network").length],
+    ["Communication", MODULES.filter(m => m.c === "Communication").length],
+    ["Physical", MODULES.filter(m => m.c === "Physical").length],
+    ["Steganography", MODULES.filter(m => m.c === "Steganography").length],
+  ];
+  $("#stats").innerHTML = statDefs.map(([l, v]) => `<div class="stat"><b data-to="${v}">${v}</b><span>${l}</span></div>`).join("");
+  $('[data-count="exfil"]').textContent = MODULES.filter(m => m.ch === "exfil").length;
+  $('[data-count="c2"]').textContent = MODULES.filter(m => m.ch === "c2").length;
+
+  function countUp(el) {
+    const to = +el.dataset.to;
+    if (reduce) { el.textContent = to; return; }
+    const t0 = performance.now(), dur = 1100;
+    (function step(t) {
+      const p = Math.min(1, (t - t0) / dur);
+      el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+
+  /* ---------- Reveal on scroll ---------- */
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add("in");
+      io.unobserve(e.target);
+    });
+  }, { threshold: 0.15 });
+  $$(".reveal").forEach(el => io.observe(el));
+  // count the stats up once they are visible
+  const statsIO = new IntersectionObserver((es) => {
+    es.forEach(e => { if (e.isIntersecting) { e.target.querySelectorAll("[data-to]").forEach(countUp); statsIO.disconnect(); } });
+  }, { threshold: 0.4 });
+  statsIO.observe($("#stats"));
+
+  /* ---------- Scroll progress ---------- */
+  const bar = $("#progress");
+  const onScroll = () => {
+    const h = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${h > 0 ? scrollY / h : 0})`;
+  };
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  /* ---------- Typing: hero eyebrow ---------- */
+  const phrases = ["stress testing detection", "covert channels, documented", "for authorised defenders"];
+  const typed = $("#typed");
+  if (reduce) typed.textContent = phrases[0];
+  else {
+    let p = 0, i = 0, del = false;
+    (function tick() {
+      const s = phrases[p];
+      typed.textContent = s.slice(0, i);
+      if (!del && i < s.length) { i++; return setTimeout(tick, 48); }
+      if (!del) { del = true; return setTimeout(tick, 1600); }
+      if (del && i > 0) { i--; return setTimeout(tick, 22); }
+      del = false; p = (p + 1) % phrases.length; setTimeout(tick, 350);
+    })();
+  }
+
+  /* ---------- Terminal typing ---------- */
+  const term = $("#term");
+  const script = [
+    { cmd: "pip install --user PyExfil", out: "" },
+    { cmd: "git clone https://github.com/ytisf/PyExfil", out: "" },
+    { cmd: "cd PyExfil && pip install --user -r requirements3.txt", out: "" },
+  ];
+  const copyCmds = script.map(s => s.cmd).join("\n");
+  if (reduce) {
+    term.innerHTML = script.map(s => `<span class="line"><span class="prompt">$</span> ${s.cmd}</span>`).join("");
+  } else {
+    let lineIdx = 0;
+    const typeLine = () => {
+      if (lineIdx >= script.length) return;
+      const el = document.createElement("span");
+      el.className = "line";
+      el.innerHTML = `<span class="prompt">$</span> <span class="typed-cmd"></span>`;
+      term.appendChild(el);
+      const target = el.querySelector(".typed-cmd");
+      const text = script[lineIdx].cmd;
+      let k = 0;
+      (function ch() {
+        target.textContent = text.slice(0, k);
+        if (k < text.length) { k++; return setTimeout(ch, 22 + Math.random() * 30); }
+        lineIdx++;
+        setTimeout(typeLine, 500);
+      })();
+    };
+    // wait until the terminal is on screen
+    const tio = new IntersectionObserver((es) => {
+      if (es[0].isIntersecting) { tio.disconnect(); typeLine(); }
+    }, { threshold: 0.5 });
+    tio.observe(term);
+  }
+  $("#copy").addEventListener("click", async (e) => {
+    try { await navigator.clipboard.writeText(copyCmds); e.target.textContent = "copied"; }
+    catch { e.target.textContent = "select + copy"; }
+    setTimeout(() => (e.target.textContent = "copy"), 1400);
+  });
+
+  /* ---------- Hero network canvas ---------- */
+  const canvas = $("#net");
+  if (!reduce && canvas.getContext) {
+    const ctx = canvas.getContext("2d");
+    let W, H, nodes = [], pkts = [], dpr = Math.min(2, devicePixelRatio || 1);
+    const COLORS = ["56,189,248", "34,197,94", "245,158,11"];
+    function size() {
+      const r = canvas.getBoundingClientRect();
+      W = r.width; H = r.height;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.round(Math.min(46, (W * H) / 16000));
+      nodes = Array.from({ length: n }, () => ({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.25,
+      }));
+    }
+    function spawn() {
+      const a = nodes[(Math.random() * nodes.length) | 0];
+      const b = nodes[(Math.random() * nodes.length) | 0];
+      if (!a || !b || a === b) return;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d > 260) return;
+      pkts.push({ a, b, t: 0, s: 0.006 + Math.random() * 0.01, c: COLORS[(Math.random() * 3) | 0] });
+    }
+    let last = 0, raf;
+    function frame(ts) {
+      if (document.hidden) { raf = requestAnimationFrame(frame); return; }
+      ctx.clearRect(0, 0, W, H);
+      for (const n of nodes) {
+        n.x += n.vx; n.y += n.vy;
+        if (n.x < 0 || n.x > W) n.vx *= -1;
+        if (n.y < 0 || n.y > H) n.vy *= -1;
+      }
+      // edges
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i], b = nodes[j];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < 150) {
+            ctx.strokeStyle = `rgba(148,163,184,${(1 - d / 150) * 0.22})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+      }
+      // nodes
+      for (const n of nodes) {
+        ctx.fillStyle = "rgba(148,163,184,0.55)";
+        ctx.beginPath(); ctx.arc(n.x, n.y, 1.6, 0, Math.PI * 2); ctx.fill();
+      }
+      // packets
+      if (ts - last > 380) { spawn(); last = ts; }
+      pkts = pkts.filter(p => p.t < 1);
+      for (const p of pkts) {
+        p.t += p.s;
+        const x = p.a.x + (p.b.x - p.a.x) * p.t, y = p.a.y + (p.b.y - p.a.y) * p.t;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 9);
+        g.addColorStop(0, `rgba(${p.c},0.95)`);
+        g.addColorStop(1, `rgba(${p.c},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    size();
+    addEventListener("resize", size);
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* ---------- Hero logo parallax tilt ---------- */
+  const stage = $("#stage"), logo = stage.querySelector(".logo");
+  if (!reduce) {
+    stage.addEventListener("pointermove", (e) => {
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      logo.style.transform = `perspective(700px) rotateX(${-y * 14}deg) rotateY(${x * 18}deg) translateZ(20px)`;
+    });
+    stage.addEventListener("pointerleave", () => (logo.style.transform = ""));
+  }
+
+  /* ---------- Explorer ---------- */
+  function readURL() {
+    const p = new URLSearchParams(location.search);
+    state.q = p.get("q") || "";
+    state.ch = p.get("ch") || "all";
+    state.cat = p.get("cat") || "all";
+    q.value = state.q;
+  }
+  function writeURL() {
+    const p = new URLSearchParams();
+    if (state.q) p.set("q", state.q);
+    if (state.ch !== "all") p.set("ch", state.ch);
+    if (state.cat !== "all") p.set("cat", state.cat);
+    const s = p.toString();
+    history.replaceState(null, "", (s ? "?" + s : location.pathname) + "#modules");
+  }
+  function syncChips() {
+    $$("[data-ch]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ch === state.ch)));
+    $$("[data-cat]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.cat === state.cat)));
+  }
+  function matches(m) {
+    if (state.ch !== "all" && m.ch !== state.ch) return false;
+    if (state.cat !== "all" && m.c !== state.cat) return false;
+    if (state.q) {
+      const hay = (m.n + " " + m.c + " " + m.d + " " + CH_LABEL[m.ch]).toLowerCase();
+      return state.q.toLowerCase().split(/\s+/).filter(Boolean).every(t => hay.includes(t));
+    }
+    return true;
+  }
+  const esc = (s) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function render() {
+    const list = MODULES.filter(matches);
+    grid.innerHTML = list.map((m, i) => `
+      <a class="card ${m.ch}" href="${USAGE + m.a}" target="_blank" rel="noopener" style="--d:${Math.min(i, 14) * 40}ms">
+        <div class="card-top">
+          <h3>${esc(m.n)}</h3>
+          <span class="badge ${m.ch}">${m.ch === "exfil" ? "Exfil" : "C2"}</span>
+        </div>
+        <p>${esc(m.d)}</p>
+        <div class="foot"><span class="cat">${esc(m.c)}</span><span class="go">USAGE ↗</span></div>
+      </a>`).join("");
+    count.textContent = `${list.length} of ${total} modules`;
+    empty.classList.toggle("show", list.length === 0);
+    writeURL();
+  }
+  // Spotlight follows the pointer over each card
+  grid.addEventListener("pointermove", (e) => {
+    const card = e.target.closest(".card");
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+    card.style.setProperty("--my", (e.clientY - r.top) + "px");
+  });
+
+  function clearFilters() { state.q = ""; state.ch = "all"; state.cat = "all"; q.value = ""; syncChips(); render(); }
+
+  q.addEventListener("input", () => { state.q = q.value.trim(); render(); });
+  $$("[data-ch]").forEach(b => b.addEventListener("click", () => { state.ch = b.dataset.ch; syncChips(); render(); }));
+  $$("[data-cat]").forEach(b => b.addEventListener("click", () => { state.cat = b.dataset.cat; syncChips(); render(); }));
+  $("#reset").addEventListener("click", clearFilters);
+  $("#reset2").addEventListener("click", clearFilters);
+
+  document.addEventListener("keydown", (e) => {
+    const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+    if (e.key === "/" && !typing) { e.preventDefault(); q.focus(); q.select(); }
+    if (e.key === "Escape" && document.activeElement === q) { q.value = ""; state.q = ""; render(); }
+  });
+
+  /* ---------- Easter egg: type "pyexfil" ---------- */
+  const secret = "pyexfil";
+  let buf = "";
+  const toast = $("#toast");
+  document.addEventListener("keydown", (e) => {
+    if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    buf = (buf + e.key.toLowerCase()).slice(-secret.length);
+    if (buf === secret) {
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2600);
+      document.body.animate([{ filter: "hue-rotate(0deg)" }, { filter: "hue-rotate(360deg)" }], { duration: 1200, easing: "ease-in-out" });
+    }
+  });
+
+  readURL();
+  syncChips();
+  render();
+})();
+</script>
+</body>
+</html>

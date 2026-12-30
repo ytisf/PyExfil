@@ -1,8 +1,0 @@
-title: PyExfil
-description: A Python Data Exfiltration and Concealed Communication Package
-google_analytics: UA-53267734-7
-show_downloads: false
-theme: jekyll-theme-midnight
-
-gems:
-  - jekyll-mentions
